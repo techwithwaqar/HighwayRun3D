@@ -390,7 +390,7 @@ func _create_materials() -> void:
 		bm.roughness = 0.38
 		bm.metallic = 0.62
 		bm.emission_enabled = true
-		bm.emission = Color.BLACK 
+		bm.emission_texture = wtex 
 		bm.emission = Color.BLACK
 		bm.emission_energy_multiplier = 2.0
 		bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
