@@ -1,0 +1,99 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  export-android:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_RELEASE: 4.8-stable
+      TEMPLATE_DIR: 4.8.stable
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Godot 4.8 and Android Templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-bin
+            ~/.local/share/godot/export_templates/4.8.stable
+          key: godot-4.8-stable-android-v1
+
+      - name: Install Godot 4.8 and Android Export Templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p /tmp/godot-bin
+          mkdir -p "$HOME/.local/share/godot/export_templates/$TEMPLATE_DIR"
+
+          echo "Downloading Godot editor binary..."
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot-builds/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v${GODOT_RELEASE}_linux.x86_64
+          rm -f /tmp/godot.zip
+
+          echo "Downloading Godot Android export templates..."
+          curl -sSL -o /tmp/templates.tpz "https://github.com/godotengine/godot-builds/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz "templates/android_debug.apk" "templates/android_release.apk" "templates/version.txt" -d /tmp/tpl
+          mv /tmp/tpl/templates/* "$HOME/.local/share/godot/export_templates/$TEMPLATE_DIR/"
+          rm -rf /tmp/templates.tpz /tmp/tpl
+
+          ls -lh "$HOME/.local/share/godot/export_templates/$TEMPLATE_DIR/"
+
+      - name: Configure Android Keystore and Godot Editor Settings
+        run: |
+          set -e
+          echo "JAVA_HOME=$JAVA_HOME"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+          KEYSTORE="$HOME/debug.keystore"
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey \
+            -keypass android -keystore "$KEYSTORE" -storepass android \
+            -dname "CN=Android Debug,O=Android,C=US" -validity 10000
+
+          mkdir -p "$HOME/.config/godot"
+          cat <<EOF > "$HOME/.config/godot/editor_settings-4.8.tres"
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$KEYSTORE"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          export/android/shutdown_adb_on_exit = true
+          EOF
+
+      - name: Import Project and Export Android APK
+        run: |
+          set -e
+          GODOT="/tmp/godot-bin/Godot_v${GODOT_RELEASE}_linux.x86_64"
+          mkdir -p build
+
+          echo "Importing project resources..."
+          "$GODOT" --headless --path . --import --quit
+
+          echo "Exporting debug APK..."
+          "$GODOT" --headless --path . --export-debug "Android" "build/HighwayRun3D.apk"
+
+          ls -lh build/
+          test -f build/HighwayRun3D.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HighwayRun3D-APK
+          path: build/HighwayRun3D.apk
+          retention-days: 30
