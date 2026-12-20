@@ -324,7 +324,7 @@ func _make_asphalt_texture() -> ImageTexture:
 			var track_boost: float = 0.0
 			if (x > 20 and x < 42) or (x > 86 and x < 108):
 				track_boost = -0.012
-			var base: float = 0.042 + n * 0.036 + track_boost
+			var base: float = 0.14 + n * 0.065 + track_boost
 			img.set_pixel(x, y, Color(base, base * 1.05, base * 1.25, 1.0))
 	return ImageTexture.create_from_image(img)
 
@@ -356,7 +356,7 @@ func _create_materials() -> void:
 	mat_asphalt.uv1_scale = Vector3(4.0, 7.0, 1.0)
 	mat_asphalt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 
-	mat_shoulder = _make_mat(Color(0.032, 0.034, 0.062), 0.72, 0.15)
+	mat_shoulder = _make_mat(Color(0.08, 0.09, 0.15), 0.78, 0.12)
 	mat_line_white = _make_mat(Color(0.86, 0.90, 0.98), 0.32, 0.0, Color(0.65, 0.78, 1.0), 0.35)
 	mat_line_amber = _make_mat(Color(1.0, 0.75, 0.12), 0.3, 0.0, Color(1.0, 0.68, 0.08), 1.45)
 	mat_neon_cyan = _make_mat(Color(0.05, 0.94, 1.0), 0.15, 0.1, Color(0.05, 0.94, 1.0), 2.8)
@@ -386,12 +386,12 @@ func _create_materials() -> void:
 	for idx in range(accents.size()):
 		var bm: StandardMaterial3D = StandardMaterial3D.new()
 		var wtex: ImageTexture = _make_window_texture(accents[idx], 100 + idx * 31)
-		bm.albedo_color = Color(0.035, 0.042, 0.085)
+		bm.albedo_color = Color(0.07, 0.085, 0.16)
 		bm.roughness = 0.38
 		bm.metallic = 0.62
 		bm.emission_enabled = true
-		bm.emission_texture = wtex
-		bm.emission = Color.WHITE
+		bm.emission = Color.BLACK 
+		bm.emission = Color.BLACK
 		bm.emission_energy_multiplier = 2.0
 		bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		building_mats.append(bm)
