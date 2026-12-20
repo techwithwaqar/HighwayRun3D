@@ -3,11 +3,11 @@
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
-sky_top_color = Color(0.012, 0.02, 0.075, 1)
-sky_horizon_color = Color(0.18, 0.06, 0.28, 1)
+sky_top_color = Color(0.018, 0.03, 0.11, 1)
+sky_horizon_color = Color(0.24, 0.08, 0.36, 1)
 sky_curve = 0.22
-ground_bottom_color = Color(0.015, 0.015, 0.035, 1)
-ground_horizon_color = Color(0.12, 0.04, 0.2, 1)
+ground_bottom_color = Color(0.02, 0.02, 0.05, 1)
+ground_horizon_color = Color(0.14, 0.05, 0.24, 1)
 sun_angle_max = 18.0
 
 [sub_resource type="Sky" id="Sky_main"]
@@ -17,8 +17,8 @@ sky_material = SubResource("ProceduralSkyMaterial_sky")
 background_mode = 2
 sky = SubResource("Sky_main")
 ambient_light_source = 2
-ambient_light_color = Color(0.24, 0.28, 0.48, 1)
-ambient_light_energy = 0.48
+ambient_light_color = Color(0.34, 0.4, 0.66, 1)
+ambient_light_energy = 0.82
 tonemap_mode = 3
 tonemap_exposure = 1.08
 glow_enabled = true
@@ -26,9 +26,9 @@ glow_intensity = 0.85
 glow_bloom = 0.08
 glow_hdr_threshold = 1.15
 fog_enabled = true
-fog_light_color = Color(0.07, 0.04, 0.16, 1)
-fog_density = 0.0052
-fog_sky_affect = 0.3
+fog_light_color = Color(0.09, 0.05, 0.2, 1)
+fog_density = 0.0046
+fog_sky_affect = 0.28
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -38,8 +38,8 @@ environment = SubResource("Environment_main")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 18, 0)
-light_color = Color(0.76, 0.86, 1, 1)
-light_energy = 1.05
+light_color = Color(0.8, 0.88, 1, 1)
+light_energy = 1.38
 shadow_enabled = true
 
 [node name="Camera3D" type="Camera3D" parent="."]
