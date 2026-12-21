@@ -20,10 +20,11 @@ var last_lane: int = 1
 var last_coins: int = 0
 var last_bonus: int = 0
 var initialized_scene: bool = false
+var sounds_ready: bool = false
 
 
 func _ready() -> void:
-	_generate_all_sounds()
+	
 
 	for i in range(6):
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
@@ -36,9 +37,12 @@ func _ready() -> void:
 	add_child(engine_player)
 
 	_build_mute_button()
+	_init_sounds_async()
 
 
 func _process(delta: float) -> void:
+if not sounds_ready:
+		return
 	var main: Node = get_tree().current_scene
 	if main == null or not ("state" in main) or not ("speed" in main):
 		return
@@ -103,6 +107,8 @@ func _process(delta: float) -> void:
 
 
 func _play_sfx(wav: AudioStreamWAV, vol_db: float = -6.0, pitch: float = 1.0) -> void:
+if not sounds_ready:
+		return
 	if muted or wav == null:
 		return
 	var p: AudioStreamPlayer = sfx_pool[pool_idx]
@@ -248,3 +254,9 @@ func _toggle_mute() -> void:
 		engine_player.stop()
 	elif not muted:
 		_play_sfx(wav_click, -6.0, 1.0)
+
+		func _init_sounds_async() -> void:
+	await get_tree().process_frame
+	_generate_all_sounds()
+	engine_player.stream = wav_engine
+	sounds_ready = true
