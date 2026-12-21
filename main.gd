@@ -963,7 +963,7 @@ func _build_ui() -> void:
 	m_vbox.add_child(hint)
 
 	var credit: Label = Label.new()
-	credit.text = "Audi R8 by IPfuentes • Buildings by Sohail Danish"
+	credit.text = "3D Credits (CC BY 4.0):\nAudi R8 by IPfuentes (skfb.ly/6yuI9)\nBuildings by Sohail Danish (skfb.ly/oE88E)"
 	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	credit.add_theme_font_size_override("font_size", 14)
 	credit.add_theme_color_override("font_color", Color(0.75, 0.82, 0.95, 0.65))
