@@ -42,9 +42,9 @@ var player_car: Node3D
 var player_wheels: Array[Node3D] = []
 var exhaust_flames: Array[Node3D] = []
 
-# Shared materials & procedural textures
+# Shared materials
 var mat_asphalt: StandardMaterial3D
-var mat_shoulder: StandardMaterial3D
+var mat_grass: StandardMaterial3D
 var mat_line_white: StandardMaterial3D
 var mat_line_amber: StandardMaterial3D
 var mat_neon_cyan: StandardMaterial3D
@@ -62,8 +62,9 @@ var mat_orange: StandardMaterial3D
 var mat_white_stripe: StandardMaterial3D
 var mat_trunk: StandardMaterial3D
 var mat_foliage: StandardMaterial3D
+var mat_bush: StandardMaterial3D
 var mat_flame: StandardMaterial3D
-var building_mats: Array[StandardMaterial3D] = []
+var mat_bldg_fallback: StandardMaterial3D
 var car_colors: Array[Color] = [
 	Color(0.08, 0.48, 0.98),
 	Color(0.95, 0.72, 0.08),
@@ -139,13 +140,11 @@ func _process(delta: float) -> void:
 	player_car.rotation.z = lerpf(player_car.rotation.z, clampf(-dx * 0.09, -0.22, 0.22), minf(1.0, delta * 12.0))
 	player_car.rotation.y = lerpf(player_car.rotation.y, clampf(-dx * 0.04, -0.10, 0.10), minf(1.0, delta * 10.0))
 
-	# Dynamic camera FOV for exhilarating speed feel
 	if cam:
 		var target_fov: float = 68.0 + ((speed - BASE_SPEED) / (MAX_SPEED - BASE_SPEED)) * 12.0
 		cam.fov = lerpf(cam.fov, target_fov, delta * 4.0)
 		_update_camera_shake(delta)
 
-	# Spawn traffic & coins
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
 		_spawn_traffic_wave()
@@ -297,7 +296,16 @@ func _update_camera_shake(delta: float) -> void:
 		cam.position = cam.position.lerp(cam_base_pos, delta * 8.0)
 
 
-# -------------------- PROCEDURAL HD TEXTURES & MATERIALS --------------------
+# -------------------- SAFE ASSET LOADERS & MATERIALS --------------------
+
+func _load_tex_any(paths: Array[String]) -> Texture2D:
+	for p in paths:
+		if ResourceLoader.exists(p):
+			var t: Texture2D = load(p) as Texture2D
+			if t != null:
+				return t
+	return null
+
 
 func _make_mat(color: Color, rough: float = 0.5, metal: float = 0.0, emit: Color = Color(0, 0, 0), emit_energy: float = 0.0) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
@@ -311,97 +319,53 @@ func _make_mat(color: Color, rough: float = 0.5, metal: float = 0.0, emit: Color
 	return m
 
 
-func _make_asphalt_texture() -> ImageTexture:
-	var w: int = 128
-	var h: int = 128
-	var img: Image = Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	var tr: RandomNumberGenerator = RandomNumberGenerator.new()
-	tr.seed = 777
-	for y in range(h):
-		for x in range(w):
-			var n: float = tr.randf_range(0.0, 1.0)
-			# Subtle dark wet-asphalt grain + vertical tire track polish
-			var track_boost: float = 0.0
-			if (x > 20 and x < 42) or (x > 86 and x < 108):
-				track_boost = -0.012
-			var base: float = 0.14 + n * 0.065 + track_boost
-			img.set_pixel(x, y, Color(base, base * 1.05, base * 1.25, 1.0))
-	return ImageTexture.create_from_image(img)
-
-
-func _make_window_texture(accent: Color, seed_val: int) -> ImageTexture:
-	var w: int = 32
-	var h: int = 64
-	var img: Image = Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	var tr: RandomNumberGenerator = RandomNumberGenerator.new()
-	tr.seed = seed_val
-	for y in range(h):
-		for x in range(w):
-			var is_win: bool = (x % 4 == 1 or x % 4 == 2) and (y % 4 == 1 or y % 4 == 2) and x >= 1 and x < w - 1 and y >= 2 and y < h - 2
-			if is_win and tr.randf() < 0.38:
-				var warm_or_accent: Color = accent if tr.randf() < 0.65 else Color(1.0, 0.88, 0.62)
-				img.set_pixel(x, y, warm_or_accent * tr.randf_range(0.75, 1.0))
-			else:
-				img.set_pixel(x, y, Color(0.0, 0.0, 0.0, 1.0))
-	return ImageTexture.create_from_image(img)
-
-
 func _create_materials() -> void:
-	# Real uploaded wet highway asphalt texture
-	var road_tex: Texture2D = load("res://assets/road_asphalt.jpg") as Texture2D
+	# Smooth dark highway tarmac texture (makes pearl-white Audi R8 pop!)
+	var road_tex: Texture2D = _load_tex_any(["res://assets/road_asphalt.png", "res://assets/road_asphalt.jpg"])
 	mat_asphalt = StandardMaterial3D.new()
 	if road_tex:
 		mat_asphalt.albedo_texture = road_tex
-		mat_asphalt.albedo_color = Color(0.88, 0.90, 0.98)
+		mat_asphalt.albedo_color = Color(0.50, 0.54, 0.65)
 		mat_asphalt.uv1_scale = Vector3(1.0, 2.0, 1.0)
 		mat_asphalt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	else:
-		mat_asphalt.albedo_color = Color(0.14, 0.16, 0.22)
+		mat_asphalt.albedo_color = Color(0.11, 0.12, 0.17)
 	mat_asphalt.roughness = 0.34
-	mat_asphalt.metallic = 0.24
+	mat_asphalt.metallic = 0.22
 
-	mat_shoulder = _make_mat(Color(0.08, 0.09, 0.15), 0.78, 0.12)
-	mat_line_white = _make_mat(Color(0.86, 0.90, 0.98), 0.32, 0.0, Color(0.65, 0.78, 1.0), 0.35)
+	# Lush dark roadside grass texture
+	var grass_tex: Texture2D = _load_tex_any(["res://assets/grass.png", "res://assets/grass.jpg"])
+	mat_grass = StandardMaterial3D.new()
+	if grass_tex:
+		mat_grass.albedo_texture = grass_tex
+		mat_grass.albedo_color = Color(0.72, 0.84, 0.74)
+		mat_grass.uv1_scale = Vector3(5.0, 3.2, 1.0)
+		mat_grass.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	else:
+		mat_grass.albedo_color = Color(0.06, 0.22, 0.12)
+	mat_grass.roughness = 0.88
+	mat_grass.metallic = 0.0
+
+	mat_line_white = _make_mat(Color(0.90, 0.92, 0.98), 0.32, 0.0, Color(0.65, 0.78, 1.0), 0.35)
 	mat_line_amber = _make_mat(Color(1.0, 0.75, 0.12), 0.3, 0.0, Color(1.0, 0.68, 0.08), 1.45)
-	mat_neon_cyan = _make_mat(Color(0.05, 0.94, 1.0), 0.15, 0.1, Color(0.05, 0.94, 1.0), 2.8)
-	mat_neon_magenta = _make_mat(Color(1.0, 0.14, 0.68), 0.15, 0.1, Color(1.0, 0.14, 0.68), 2.6)
-	mat_guardrail = _make_mat(Color(0.16, 0.18, 0.25), 0.34, 0.78)
-	mat_pole = _make_mat(Color(0.12, 0.14, 0.20), 0.42, 0.78)
-	mat_lamp = _make_mat(Color(0.92, 0.95, 1.0), 0.1, 0.0, Color(0.55, 0.85, 1.0), 3.4)
+	mat_neon_cyan = _make_mat(Color(0.05, 0.94, 1.0), 0.15, 0.1, Color(0.05, 0.94, 1.0), 2.7)
+	mat_neon_magenta = _make_mat(Color(1.0, 0.14, 0.68), 0.15, 0.1, Color(1.0, 0.14, 0.68), 2.5)
+	mat_guardrail = _make_mat(Color(0.18, 0.20, 0.28), 0.34, 0.76)
+	mat_pole = _make_mat(Color(0.14, 0.16, 0.22), 0.42, 0.76)
+	mat_lamp = _make_mat(Color(0.92, 0.95, 1.0), 0.1, 0.0, Color(0.55, 0.85, 1.0), 3.2)
 	mat_glass = _make_mat(Color(0.03, 0.05, 0.10), 0.08, 0.94)
 	mat_tire = _make_mat(Color(0.04, 0.04, 0.05), 0.88, 0.0)
 	mat_rim = _make_mat(Color(0.75, 0.80, 0.90), 0.18, 0.92)
-	mat_headlight = _make_mat(Color(1.0, 0.98, 0.88), 0.1, 0.0, Color(1.0, 0.94, 0.76), 3.6)
-	mat_taillight = _make_mat(Color(1.0, 0.08, 0.18), 0.1, 0.0, Color(1.0, 0.08, 0.18), 4.0)
+	mat_headlight = _make_mat(Color(1.0, 0.98, 0.88), 0.1, 0.0, Color(1.0, 0.94, 0.76), 3.5)
+	mat_taillight = _make_mat(Color(1.0, 0.08, 0.18), 0.1, 0.0, Color(1.0, 0.08, 0.18), 3.8)
 	mat_coin = _make_mat(Color(1.0, 0.78, 0.10), 0.16, 0.92, Color(1.0, 0.72, 0.06), 1.45)
 	mat_orange = _make_mat(Color(0.98, 0.34, 0.06), 0.42, 0.1, Color(1.0, 0.28, 0.05), 0.85)
 	mat_white_stripe = _make_mat(Color(0.84, 0.86, 0.92), 0.42, 0.1)
-	mat_trunk = _make_mat(Color(0.14, 0.10, 0.10), 0.92, 0.0)
-	mat_foliage = _make_mat(Color(0.04, 0.22, 0.20), 0.75, 0.0)
-	mat_flame = _make_mat(Color(0.18, 0.88, 1.0), 0.1, 0.0, Color(0.12, 0.78, 1.0), 4.2)
-
-	# Real uploaded night skyscraper window texture (with 4 subtle color tints)
-	var win_tex: Texture2D = load("res://assets/city_windows.jpg") as Texture2D
-	var tints: Array[Color] = [
-		Color(0.85, 0.95, 1.0),
-		Color(1.0, 0.84, 0.96),
-		Color(0.90, 0.86, 1.0),
-		Color(1.0, 0.94, 0.84),
-	]
-	for idx in range(tints.size()):
-		var bm: StandardMaterial3D = StandardMaterial3D.new()
-		bm.albedo_color = tints[idx] if win_tex else Color(0.07, 0.085, 0.16)
-		bm.roughness = 0.32
-		bm.metallic = 0.55
-		if win_tex:
-			bm.albedo_texture = win_tex
-			bm.emission_enabled = true
-			bm.emission = Color.BLACK
-			bm.emission_texture = win_tex
-			bm.emission_energy_multiplier = 1.35
-			bm.uv1_scale = Vector3(1.0, 1.6, 1.0)
-			bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		building_mats.append(bm)
+	mat_trunk = _make_mat(Color(0.24, 0.15, 0.10), 0.92, 0.0)
+	mat_foliage = _make_mat(Color(0.06, 0.30, 0.16), 0.82, 0.0)
+	mat_bush = _make_mat(Color(0.05, 0.26, 0.13), 0.86, 0.0)
+	mat_flame = _make_mat(Color(0.18, 0.88, 1.0), 0.1, 0.0, Color(0.12, 0.78, 1.0), 4.0)
+	mat_bldg_fallback = _make_mat(Color(0.08, 0.11, 0.20), 0.45, 0.55)
 
 
 func _add_box(parent: Node3D, size: Vector3, pos: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
@@ -429,52 +393,168 @@ func _add_cyl(parent: Node3D, radius: float, height: float, pos: Vector3, mat: S
 	return mi
 
 
-# -------------------- ROAD & CYBER CITY --------------------
+func _collect_model_aabb(node: Node, cur_xform: Transform3D, box_state: Dictionary, disable_shadows: bool = true) -> void:
+	var next_xform: Transform3D = cur_xform
+	if node is Node3D and node != box_state["root"]:
+		next_xform = cur_xform * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null:
+			if disable_shadows:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var aabb: AABB = mi.mesh.get_aabb()
+			for ix in [0.0, 1.0]:
+				for iy in [0.0, 1.0]:
+					for iz in [0.0, 1.0]:
+						var pt: Vector3 = next_xform * Vector3(
+							aabb.position.x + aabb.size.x * ix,
+							aabb.position.y + aabb.size.y * iy,
+							aabb.position.z + aabb.size.z * iz
+						)
+						if not box_state["init"]:
+							box_state["aabb"] = AABB(pt, Vector3.ZERO)
+							box_state["init"] = true
+						else:
+							box_state["aabb"] = (box_state["aabb"] as AABB).expand(pt)
+	for child in node.get_children():
+		_collect_model_aabb(child, next_xform, box_state, disable_shadows)
+
+
+# -------------------- ROAD, GRASS & REAL 3D BUILDINGS --------------------
+
+func _extract_building_prototypes() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	if not ResourceLoader.exists("res://assets/building_1.glb"):
+		return out
+	var scene: PackedScene = load("res://assets/building_1.glb") as PackedScene
+	if scene == null:
+		return out
+	var root: Node3D = scene.instantiate() as Node3D
+	if root == null:
+		return out
+
+	# Unwrap single-child container nodes from Blender/Sketchfab exports
+	var container: Node = root
+	while container.get_child_count() == 1 and not (container.get_child(0) is MeshInstance3D):
+		container = container.get_child(0)
+
+	if container.get_child_count() >= 2:
+		for ch in container.get_children():
+			if ch is Node3D:
+				out.append(ch as Node3D)
+	else:
+		out.append(root)
+	return out
+
+
+func _spawn_building_instance(proto: Node3D, is_row_pack: bool, side: float, z_pos: float) -> Node3D:
+	var holder: Node3D = Node3D.new()
+	var inst: Node3D = proto.duplicate() as Node3D
+	var box_state: Dictionary = {"init": false, "aabb": AABB(), "root": inst}
+	_collect_model_aabb(inst, Transform3D.IDENTITY, box_state, true)
+	if not box_state["init"]:
+		inst.queue_free()
+		return holder
+
+	var b: AABB = box_state["aabb"]
+	var center: Vector3 = b.position + b.size * 0.5
+	var s: float = 1.0
+	var pivot: Node3D = Node3D.new()
+
+	if is_row_pack:
+		# Scale whole row of skyscrapers neatly to run parallel along 2 highway chunks (~46m)
+		var row_span: float = maxf(b.size.x, b.size.z)
+		s = 46.0 / maxf(row_span, 0.01)
+		inst.scale = Vector3.ONE * s
+		inst.position = -Vector3(center.x, b.position.y, center.z) * s
+		pivot.add_child(inst)
+		# Orient long row axis along Z (parallel to highway)
+		if b.size.x > b.size.z:
+			pivot.rotation.y = PI * 0.5
+		if side < 0.0:
+			pivot.rotation.y += PI
+		holder.position = Vector3(side * 20.5, 0.0, z_pos)
+	else:
+		# Individual skyscraper building
+		var target_h: float = rng.randf_range(18.0, 29.0)
+		s = target_h / maxf(b.size.y, 0.01)
+		# Clamp footprint so no building ever clips near the road/grass verge
+		var max_horiz: float = maxf(b.size.x, b.size.z) * s
+		if max_horiz > 13.0:
+			s *= 13.0 / max_horiz
+		inst.scale = Vector3.ONE * s
+		inst.position = -Vector3(center.x, b.position.y, center.z) * s
+		pivot.add_child(inst)
+		pivot.rotation.y = 0.0 if side < 0.0 else PI
+		var half_w: float = minf(b.size.x, b.size.z) * s * 0.5
+		holder.position = Vector3(side * (16.5 + half_w), 0.0, z_pos)
+
+	holder.add_child(pivot)
+	return holder
+
+
+func _build_tree(parent: Node3D, pos: Vector3, scale_f: float) -> void:
+	var tree: Node3D = Node3D.new()
+	tree.position = pos
+	tree.scale = Vector3.ONE * scale_f
+	_add_cyl(tree, 0.22, 2.2, Vector3(0.0, 1.1, 0.0), mat_trunk, 8)
+	var c1: MeshInstance3D = _add_cyl(tree, 1.45, 2.2, Vector3(0.0, 2.8, 0.0), mat_foliage, 8)
+	(c1.mesh as CylinderMesh).top_radius = 0.45
+	var c2: MeshInstance3D = _add_cyl(tree, 1.05, 1.9, Vector3(0.0, 4.1, 0.0), mat_foliage, 8)
+	(c2.mesh as CylinderMesh).top_radius = 0.12
+	parent.add_child(tree)
+
 
 func _build_road() -> void:
+	var bldg_protos: Array[Node3D] = _extract_building_prototypes()
+	var is_row_pack: bool = (bldg_protos.size() == 1)
+
 	for i in range(NUM_CHUNKS):
 		var chunk: Node3D = Node3D.new()
 		chunk.position = Vector3(0.0, 0.0, 16.0 - float(i) * CHUNK_LEN)
 
-		# Glossy dark wet-asphalt highway deck
+		# Dark wet tarmac road deck
 		_add_box(chunk, Vector3(11.6, 0.4, CHUNK_LEN + 0.1), Vector3(0.0, -0.2, 0.0), mat_asphalt)
 
-		# Dark urban shoulders
-		_add_box(chunk, Vector3(38.0, 0.4, CHUNK_LEN + 0.1), Vector3(-24.8, -0.25, 0.0), mat_shoulder)
-		_add_box(chunk, Vector3(38.0, 0.4, CHUNK_LEN + 0.1), Vector3(24.8, -0.25, 0.0), mat_shoulder)
+		# Lush green grass terrain on both sides of the highway
+		_add_box(chunk, Vector3(44.0, 0.4, CHUNK_LEN + 0.1), Vector3(-27.8, -0.24, 0.0), mat_grass)
+		_add_box(chunk, Vector3(44.0, 0.4, CHUNK_LEN + 0.1), Vector3(27.8, -0.24, 0.0), mat_grass)
 
-		# Dual-color neon outer curbs & steel guardrails
+		# Dual-color neon curbs, guardrails, street lamps, bushes, trees & real 3D buildings
 		for side in [-1.0, 1.0]:
 			var curb_mat: StandardMaterial3D = mat_neon_cyan if side < 0.0 else mat_neon_magenta
 			_add_box(chunk, Vector3(0.24, 0.16, CHUNK_LEN + 0.05), Vector3(side * 5.65, 0.06, 0.0), curb_mat)
 			_add_box(chunk, Vector3(0.35, 0.72, CHUNK_LEN + 0.05), Vector3(side * 6.25, 0.36, 0.0), mat_guardrail)
 			_add_box(chunk, Vector3(0.12, 0.08, CHUNK_LEN + 0.05), Vector3(side * 6.08, 0.62, 0.0), mat_neon_cyan if i % 2 == 0 else mat_neon_magenta)
 
-			# Sleek street light pole
+			# Street light pole
 			var pole_x: float = side * 6.85
 			_add_box(chunk, Vector3(0.18, 6.4, 0.18), Vector3(pole_x, 3.2, 0.0), mat_pole)
 			_add_box(chunk, Vector3(2.3, 0.14, 0.16), Vector3(pole_x - side * 1.05, 6.3, 0.0), mat_pole)
 			_add_box(chunk, Vector3(0.95, 0.14, 0.32), Vector3(pole_x - side * 1.85, 6.18, 0.0), mat_lamp)
 
-			# Dark stylized pine trees near shoulder
-			var tz: float = rng.randf_range(-9.0, 9.0)
-			var tx: float = side * rng.randf_range(9.5, 13.0)
-			_add_cyl(chunk, 0.24, 2.0, Vector3(tx, 1.0, tz), mat_trunk, 8)
-			var crown: MeshInstance3D = _add_cyl(chunk, 1.25, 2.8, Vector3(tx, 3.1, tz), mat_foliage, 8)
-			(crown.mesh as CylinderMesh).top_radius = 0.15
+			# Low trimmed grass hedges / bushes along guardrail
+			for bz in [-7.5, 0.5, 8.5]:
+				_add_box(chunk, Vector3(1.15, 0.65, 3.4), Vector3(side * 7.65, 0.28, bz), mat_bush)
 
-			# Glowing Night-City Skyscrapers with real window grids
-			for b_i in range(2):
-				var bh: float = rng.randf_range(12.0, 32.0)
-				var bw: float = rng.randf_range(4.8, 8.2)
-				var bd: float = rng.randf_range(5.5, 9.5)
-				var bx: float = side * (rng.randf_range(17.0, 26.5) + float(b_i) * 5.0)
-				var bz: float = -6.0 + float(b_i) * 12.0 + rng.randf_range(-2.0, 2.0)
-				var bm: StandardMaterial3D = building_mats[(i + b_i + (0 if side < 0.0 else 2)) % building_mats.size()]
-				_add_box(chunk, Vector3(bw, bh, bd), Vector3(bx, bh * 0.5 - 0.2, bz), bm)
-				# Glowing rooftop neon crown trim
-				var roof_mat: StandardMaterial3D = mat_neon_cyan if (i + b_i) % 2 == 0 else mat_neon_magenta
-				_add_box(chunk, Vector3(bw + 0.18, 0.24, bd + 0.18), Vector3(bx, bh - 0.15, bz), roof_mat)
+			# Multi-tier lush trees along grass strip
+			_build_tree(chunk, Vector3(side * rng.randf_range(9.5, 11.8), 0.0, rng.randf_range(-9.0, -3.0)), rng.randf_range(0.85, 1.25))
+			_build_tree(chunk, Vector3(side * rng.randf_range(9.5, 11.8), 0.0, rng.randf_range(3.0, 9.0)), rng.randf_range(0.85, 1.25))
+
+			# Real 3D Lowpoly Skyscrapers (from assets/building_1.glb)
+			if bldg_protos.size() > 0:
+				if is_row_pack:
+					if i % 2 == 0:
+						var row_node: Node3D = _spawn_building_instance(bldg_protos[0], true, side, -6.0 if side < 0.0 else 0.0)
+						chunk.add_child(row_node)
+				else:
+					var idx1: int = (i + (0 if side < 0.0 else 1)) % bldg_protos.size()
+					var idx2: int = (i + (2 if side < 0.0 else 3)) % bldg_protos.size()
+					chunk.add_child(_spawn_building_instance(bldg_protos[idx1], false, side, -6.0))
+					chunk.add_child(_spawn_building_instance(bldg_protos[idx2], false, side, 6.0))
+			else:
+				var bh: float = rng.randf_range(14.0, 26.0)
+				_add_box(chunk, Vector3(6.5, bh, 7.0), Vector3(side * 19.5, bh * 0.5, 0.0), mat_bldg_fallback)
 
 		# Overhead Cyber Highway Gantry Arch every 3 chunks
 		if i % 3 == 1:
@@ -499,34 +579,7 @@ func _scroll_road(cur_speed: float, delta: float) -> void:
 			chunk.position.z -= float(NUM_CHUNKS) * CHUNK_LEN
 
 
-# -------------------- PLAYER & TRAFFIC VEHICLES --------------------
-
-func _collect_model_aabb(node: Node, cur_xform: Transform3D, box_state: Dictionary) -> void:
-	var next_xform: Transform3D = cur_xform
-	if node is Node3D and node != box_state["root"]:
-		next_xform = cur_xform * (node as Node3D).transform
-	if node is MeshInstance3D:
-		var mi: MeshInstance3D = node as MeshInstance3D
-		if mi.mesh != null:
-			# Disable heavy real-time shadow casting on high-poly mesh for smooth mobile FPS
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var aabb: AABB = mi.mesh.get_aabb()
-			for ix in [0.0, 1.0]:
-				for iy in [0.0, 1.0]:
-					for iz in [0.0, 1.0]:
-						var pt: Vector3 = next_xform * Vector3(
-							aabb.position.x + aabb.size.x * ix,
-							aabb.position.y + aabb.size.y * iy,
-							aabb.position.z + aabb.size.z * iz
-						)
-						if not box_state["init"]:
-							box_state["aabb"] = AABB(pt, Vector3.ZERO)
-							box_state["init"] = true
-						else:
-							box_state["aabb"] = (box_state["aabb"] as AABB).expand(pt)
-	for child in node.get_children():
-		_collect_model_aabb(child, next_xform, box_state)
-
+# -------------------- PLAYER CAR (AUDI R8 — REAR FACING CAMERA!) --------------------
 
 func _build_player_car() -> void:
 	player_car = Node3D.new()
@@ -534,59 +587,61 @@ func _build_player_car() -> void:
 	exhaust_flames.clear()
 
 	var loaded_car: bool = false
-	var glb_scene: PackedScene = load("res://assets/race_car.glb") as PackedScene
-	if glb_scene != null:
-		var model: Node3D = glb_scene.instantiate() as Node3D
-		if model != null:
-			var box_state: Dictionary = {"init": false, "aabb": AABB(), "root": model}
-			_collect_model_aabb(model, Transform3D.IDENTITY, box_state)
-			if box_state["init"]:
-				var b: AABB = box_state["aabb"]
-				var raw_len: float = maxf(b.size.x, b.size.z)
-				if raw_len > 0.001:
-					var scale_f: float = 4.35 / raw_len
-					var center: Vector3 = b.position + b.size * 0.5
-					var car_pivot: Node3D = Node3D.new()
-					model.scale = Vector3.ONE * scale_f
-					model.position = -Vector3(center.x, b.position.y, center.z) * scale_f
-					car_pivot.add_child(model)
-					# Align car length along highway (-Z). If car faces backward, add + PI!
-					if b.size.x > b.size.z:
-						car_pivot.rotation.y = PI * 0.5
-					player_car.add_child(car_pivot)
+	if ResourceLoader.exists("res://assets/race_car.glb"):
+		var glb_scene: PackedScene = load("res://assets/race_car.glb") as PackedScene
+		if glb_scene != null:
+			var model: Node3D = glb_scene.instantiate() as Node3D
+			if model != null:
+				var box_state: Dictionary = {"init": false, "aabb": AABB(), "root": model}
+				_collect_model_aabb(model, Transform3D.IDENTITY, box_state, true)
+				if box_state["init"]:
+					var b: AABB = box_state["aabb"]
+					var raw_len: float = maxf(b.size.x, b.size.z)
+					if raw_len > 0.001:
+						var scale_f: float = 4.35 / raw_len
+						var center: Vector3 = b.position + b.size * 0.5
+						var car_pivot: Node3D = Node3D.new()
+						model.scale = Vector3.ONE * scale_f
+						model.position = -Vector3(center.x, b.position.y, center.z) * scale_f
+						car_pivot.add_child(model)
+						# Rotated 180 deg so Audi R8 rear faces camera & front faces highway (-Z)
+						if b.size.x > b.size.z:
+							car_pivot.rotation.y = PI * 0.5 + PI
+						else:
+							car_pivot.rotation.y = PI
+						player_car.add_child(car_pivot)
 
-					# Fast lightweight shadow proxy underneath the Audi R8
-					var shadow_box: MeshInstance3D = _add_box(player_car, Vector3(1.85, 0.85, 4.1), Vector3(0.0, 0.55, 0.0), mat_guardrail)
-					shadow_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-					loaded_car = true
+						# Sleek lightweight shadow proxy hugging the Audi R8
+						var shadow_box: MeshInstance3D = _add_box(player_car, Vector3(1.65, 0.45, 3.65), Vector3(0.0, 0.35, 0.0), mat_guardrail)
+						shadow_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+						loaded_car = true
 
-	# Fallback procedural car (only if race_car.glb is missing)
 	if not loaded_car:
 		var body_mat: StandardMaterial3D = _make_mat(Color(0.92, 0.06, 0.20), 0.16, 0.84)
 		_add_box(player_car, Vector3(1.90, 0.52, 4.10), Vector3(0.0, 0.54, 0.0), body_mat)
 		_add_box(player_car, Vector3(1.50, 0.44, 1.85), Vector3(0.0, 1.00, 0.16), mat_glass)
 
-	# Twin exhaust nitro flames
+	# Twin exhaust nitro flames (now firing out the rear exhaust pipes!)
 	for fx in [-0.46, 0.46]:
-		var flame: MeshInstance3D = _add_cyl(player_car, 0.11, 0.65, Vector3(fx, 0.36, 2.38), mat_flame, 8)
+		var flame: MeshInstance3D = _add_cyl(player_car, 0.10, 0.62, Vector3(fx, 0.36, 2.38), mat_flame, 8)
 		(flame.mesh as CylinderMesh).top_radius = 0.02
 		flame.rotation.x = PI * 0.5
 		exhaust_flames.append(flame)
 
-	# Cyan neon underglow light reflecting onto wet asphalt
+	# Cyan neon underglow reflecting onto smooth dark tarmac
 	var underglow: OmniLight3D = OmniLight3D.new()
 	underglow.position = Vector3(0.0, 0.30, 0.0)
 	underglow.light_color = Color(0.05, 0.92, 1.0)
-	underglow.light_energy = 2.0
-	underglow.omni_range = 4.8
+	underglow.light_energy = 1.9
+	underglow.omni_range = 4.6
 	underglow.shadow_enabled = false
 	player_car.add_child(underglow)
 
-	# Headlight beam pool lighting up the wet road ahead
+	# Headlight beam lighting the road ahead
 	var road_beam: OmniLight3D = OmniLight3D.new()
 	road_beam.position = Vector3(0.0, 1.2, -5.6)
 	road_beam.light_color = Color(0.92, 0.96, 1.0)
-	road_beam.light_energy = 2.8
+	road_beam.light_energy = 2.6
 	road_beam.omni_range = 14.0
 	road_beam.shadow_enabled = false
 	player_car.add_child(road_beam)
@@ -611,6 +666,8 @@ func _spin_wheels(cur_speed: float, delta: float) -> void:
 		w.rotation.x -= spin
 
 
+# -------------------- TRAFFIC VEHICLES --------------------
+
 func _build_sedan(color: Color) -> Node3D:
 	var root: Node3D = Node3D.new()
 	var bmat: StandardMaterial3D = _make_mat(color, 0.18, 0.78)
@@ -629,7 +686,6 @@ func _build_sedan(color: Color) -> Node3D:
 func _build_truck(color: Color) -> Node3D:
 	var root: Node3D = Node3D.new()
 	var cab_mat: StandardMaterial3D = _make_mat(color, 0.24, 0.68)
-	# Crisp metallic silver-slate cargo trailer (no blinding white glare!)
 	var cargo_mat: StandardMaterial3D = _make_mat(Color(0.32, 0.36, 0.44), 0.40, 0.55)
 	_add_box(root, Vector3(2.08, 1.95, 4.35), Vector3(0.0, 1.55, 0.72), cargo_mat)
 	_add_box(root, Vector3(2.12, 0.22, 4.37), Vector3(0.0, 1.55, 0.72), mat_neon_cyan)
@@ -905,11 +961,12 @@ func _build_ui() -> void:
 	hint.add_theme_font_size_override("font_size", 20)
 	hint.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.85))
 	m_vbox.add_child(hint)
+
 	var credit: Label = Label.new()
-	credit.text = "Audi R8 3D model by IPfuentes (CC BY 4.0)"
+	credit.text = "Audi R8 by IPfuentes • Buildings by Sohail Danish"
 	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	credit.add_theme_font_size_override("font_size", 15)
-	credit.add_theme_color_override("font_color", Color(0.75, 0.80, 0.92, 0.65))
+	credit.add_theme_font_size_override("font_size", 14)
+	credit.add_theme_color_override("font_color", Color(0.75, 0.82, 0.95, 0.65))
 	m_vbox.add_child(credit)
 
 	# --- HUD OVERLAY ---
