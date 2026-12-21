@@ -347,14 +347,18 @@ func _make_window_texture(accent: Color, seed_val: int) -> ImageTexture:
 
 
 func _create_materials() -> void:
-	# Glossy dark wet-asphalt road material
+	# Real uploaded wet highway asphalt texture
+	var road_tex: Texture2D = load("res://assets/road_asphalt.jpg") as Texture2D
 	mat_asphalt = StandardMaterial3D.new()
-	mat_asphalt.albedo_texture = _make_asphalt_texture()
-	mat_asphalt.albedo_color = Color(0.95, 0.96, 1.0)
-	mat_asphalt.roughness = 0.28
-	mat_asphalt.metallic = 0.32
-	mat_asphalt.uv1_scale = Vector3(4.0, 7.0, 1.0)
-	mat_asphalt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	if road_tex:
+		mat_asphalt.albedo_texture = road_tex
+		mat_asphalt.albedo_color = Color(0.88, 0.90, 0.98)
+		mat_asphalt.uv1_scale = Vector3(1.0, 2.0, 1.0)
+		mat_asphalt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	else:
+		mat_asphalt.albedo_color = Color(0.14, 0.16, 0.22)
+	mat_asphalt.roughness = 0.34
+	mat_asphalt.metallic = 0.24
 
 	mat_shoulder = _make_mat(Color(0.08, 0.09, 0.15), 0.78, 0.12)
 	mat_line_white = _make_mat(Color(0.86, 0.90, 0.98), 0.32, 0.0, Color(0.65, 0.78, 1.0), 0.35)
@@ -376,24 +380,27 @@ func _create_materials() -> void:
 	mat_foliage = _make_mat(Color(0.04, 0.22, 0.20), 0.75, 0.0)
 	mat_flame = _make_mat(Color(0.18, 0.88, 1.0), 0.1, 0.0, Color(0.12, 0.78, 1.0), 4.2)
 
-	# Glowing skyscraper window grid materials
-	var accents: Array[Color] = [
-		Color(0.08, 0.92, 1.0),
-		Color(1.0, 0.18, 0.68),
-		Color(0.65, 0.45, 1.0),
-		Color(1.0, 0.78, 0.28),
+	# Real uploaded night skyscraper window texture (with 4 subtle color tints)
+	var win_tex: Texture2D = load("res://assets/city_windows.jpg") as Texture2D
+	var tints: Array[Color] = [
+		Color(0.85, 0.95, 1.0),
+		Color(1.0, 0.84, 0.96),
+		Color(0.90, 0.86, 1.0),
+		Color(1.0, 0.94, 0.84),
 	]
-	for idx in range(accents.size()):
+	for idx in range(tints.size()):
 		var bm: StandardMaterial3D = StandardMaterial3D.new()
-		var wtex: ImageTexture = _make_window_texture(accents[idx], 100 + idx * 31)
-		bm.albedo_color = Color(0.07, 0.085, 0.16)
-		bm.roughness = 0.38
-		bm.metallic = 0.62
-		bm.emission_enabled = true
-		bm.emission_texture = wtex 
-		bm.emission = Color.BLACK
-		bm.emission_energy_multiplier = 2.0
-		bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		bm.albedo_color = tints[idx] if win_tex else Color(0.07, 0.085, 0.16)
+		bm.roughness = 0.32
+		bm.metallic = 0.55
+		if win_tex:
+			bm.albedo_texture = win_tex
+			bm.emission_enabled = true
+			bm.emission = Color.BLACK
+			bm.emission_texture = win_tex
+			bm.emission_energy_multiplier = 1.35
+			bm.uv1_scale = Vector3(1.0, 1.6, 1.0)
+			bm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		building_mats.append(bm)
 
 
@@ -500,7 +507,14 @@ func _build_player_car() -> void:
 	exhaust_flames.clear()
 
 	# Deep candy-crimson metallic sports car paint
-	var body_mat: StandardMaterial3D = _make_mat(Color(0.92, 0.06, 0.20), 0.14, 0.88)
+	var body_mat: StandardMaterial3D = _make_mat(Color(0.96, 0.94, 0.94), 0.16, 0.84)
+	var paint_tex: Texture2D = load("res://assets/car_paint.jpg") as Texture2D
+	if paint_tex:
+		body_mat.albedo_texture = paint_tex
+		body_mat.uv1_scale = Vector3(2.0, 2.0, 2.0)
+		body_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	else:
+		body_mat.albedo_color = Color(0.92, 0.06, 0.20)
 	var trim_mat: StandardMaterial3D = _make_mat(Color(0.06, 0.07, 0.10), 0.35, 0.65)
 
 	# Lower chassis, sculpted hood & rear diffuser
