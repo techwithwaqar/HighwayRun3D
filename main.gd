@@ -501,77 +501,95 @@ func _scroll_road(cur_speed: float, delta: float) -> void:
 
 # -------------------- PLAYER & TRAFFIC VEHICLES --------------------
 
+func _collect_model_aabb(node: Node, cur_xform: Transform3D, box_state: Dictionary) -> void:
+	var next_xform: Transform3D = cur_xform
+	if node is Node3D and node != box_state["root"]:
+		next_xform = cur_xform * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null:
+			# Disable heavy real-time shadow casting on high-poly mesh for smooth mobile FPS
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var aabb: AABB = mi.mesh.get_aabb()
+			for ix in [0.0, 1.0]:
+				for iy in [0.0, 1.0]:
+					for iz in [0.0, 1.0]:
+						var pt: Vector3 = next_xform * Vector3(
+							aabb.position.x + aabb.size.x * ix,
+							aabb.position.y + aabb.size.y * iy,
+							aabb.position.z + aabb.size.z * iz
+						)
+						if not box_state["init"]:
+							box_state["aabb"] = AABB(pt, Vector3.ZERO)
+							box_state["init"] = true
+						else:
+							box_state["aabb"] = (box_state["aabb"] as AABB).expand(pt)
+	for child in node.get_children():
+		_collect_model_aabb(child, next_xform, box_state)
+
+
 func _build_player_car() -> void:
 	player_car = Node3D.new()
 	player_wheels.clear()
 	exhaust_flames.clear()
 
-	# Deep candy-crimson metallic sports car paint
-	var body_mat: StandardMaterial3D = _make_mat(Color(0.96, 0.94, 0.94), 0.16, 0.84)
-	var paint_tex: Texture2D = load("res://assets/car_paint.jpg") as Texture2D
-	if paint_tex:
-		body_mat.albedo_texture = paint_tex
-		body_mat.uv1_scale = Vector3(2.0, 2.0, 2.0)
-		body_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	else:
-		body_mat.albedo_color = Color(0.92, 0.06, 0.20)
-	var trim_mat: StandardMaterial3D = _make_mat(Color(0.06, 0.07, 0.10), 0.35, 0.65)
+	var loaded_car: bool = false
+	var glb_scene: PackedScene = load("res://assets/race_car.glb") as PackedScene
+	if glb_scene != null:
+		var model: Node3D = glb_scene.instantiate() as Node3D
+		if model != null:
+			var box_state: Dictionary = {"init": false, "aabb": AABB(), "root": model}
+			_collect_model_aabb(model, Transform3D.IDENTITY, box_state)
+			if box_state["init"]:
+				var b: AABB = box_state["aabb"]
+				var raw_len: float = maxf(b.size.x, b.size.z)
+				if raw_len > 0.001:
+					var scale_f: float = 4.35 / raw_len
+					var center: Vector3 = b.position + b.size * 0.5
+					var car_pivot: Node3D = Node3D.new()
+					model.scale = Vector3.ONE * scale_f
+					model.position = -Vector3(center.x, b.position.y, center.z) * scale_f
+					car_pivot.add_child(model)
+					# Align car length along highway (-Z). If car faces backward, add + PI!
+					if b.size.x > b.size.z:
+						car_pivot.rotation.y = PI * 0.5
+					player_car.add_child(car_pivot)
 
-	# Lower chassis, sculpted hood & rear diffuser
-	_add_box(player_car, Vector3(1.90, 0.52, 4.10), Vector3(0.0, 0.54, 0.0), body_mat)
-	_add_box(player_car, Vector3(1.64, 0.18, 1.50), Vector3(0.0, 0.86, -1.05), body_mat)
-	_add_box(player_car, Vector3(1.76, 0.22, 0.25), Vector3(0.0, 0.38, 2.02), trim_mat)
-	# Sleek tinted glass cabin
-	_add_box(player_car, Vector3(1.50, 0.44, 1.85), Vector3(0.0, 1.00, 0.16), mat_glass)
-	# Racing rear spoiler
-	_add_box(player_car, Vector3(1.88, 0.09, 0.44), Vector3(0.0, 1.18, 1.72), trim_mat)
-	_add_box(player_car, Vector3(0.11, 0.38, 0.18), Vector3(-0.68, 0.98, 1.72), trim_mat)
-	_add_box(player_car, Vector3(0.11, 0.38, 0.18), Vector3(0.68, 0.98, 1.72), trim_mat)
-	# Neon cyan side skirts
-	_add_box(player_car, Vector3(0.08, 0.08, 3.3), Vector3(-0.96, 0.30, 0.0), mat_neon_cyan)
-	_add_box(player_car, Vector3(0.08, 0.08, 3.3), Vector3(0.96, 0.30, 0.0), mat_neon_cyan)
-	# Twin headlights & full-width LED tail bar
-	_add_box(player_car, Vector3(0.46, 0.14, 0.10), Vector3(-0.62, 0.60, -2.05), mat_headlight)
-	_add_box(player_car, Vector3(0.46, 0.14, 0.10), Vector3(0.62, 0.60, -2.05), mat_headlight)
-	_add_box(player_car, Vector3(1.66, 0.10, 0.08), Vector3(0.0, 0.66, 2.06), mat_taillight)
-	# Subtle metallic center racing stripe
-	_add_box(player_car, Vector3(0.24, 0.03, 3.96), Vector3(0.0, 0.82, 0.0), mat_white_stripe)
+					# Fast lightweight shadow proxy underneath the Audi R8
+					var shadow_box: MeshInstance3D = _add_box(player_car, Vector3(1.85, 0.85, 4.1), Vector3(0.0, 0.55, 0.0), mat_guardrail)
+					shadow_box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+					loaded_car = true
+
+	# Fallback procedural car (only if race_car.glb is missing)
+	if not loaded_car:
+		var body_mat: StandardMaterial3D = _make_mat(Color(0.92, 0.06, 0.20), 0.16, 0.84)
+		_add_box(player_car, Vector3(1.90, 0.52, 4.10), Vector3(0.0, 0.54, 0.0), body_mat)
+		_add_box(player_car, Vector3(1.50, 0.44, 1.85), Vector3(0.0, 1.00, 0.16), mat_glass)
 
 	# Twin exhaust nitro flames
 	for fx in [-0.46, 0.46]:
-		var flame: MeshInstance3D = _add_cyl(player_car, 0.11, 0.65, Vector3(fx, 0.38, 2.40), mat_flame, 8)
+		var flame: MeshInstance3D = _add_cyl(player_car, 0.11, 0.65, Vector3(fx, 0.36, 2.38), mat_flame, 8)
 		(flame.mesh as CylinderMesh).top_radius = 0.02
 		flame.rotation.x = PI * 0.5
 		exhaust_flames.append(flame)
 
-	# Cyan neon underglow light reflecting onto glossy wet asphalt!
+	# Cyan neon underglow light reflecting onto wet asphalt
 	var underglow: OmniLight3D = OmniLight3D.new()
-	underglow.position = Vector3(0.0, 0.32, 0.0)
+	underglow.position = Vector3(0.0, 0.30, 0.0)
 	underglow.light_color = Color(0.05, 0.92, 1.0)
-	underglow.light_energy = 1.9
-	underglow.omni_range = 4.6
+	underglow.light_energy = 2.0
+	underglow.omni_range = 4.8
 	underglow.shadow_enabled = false
 	player_car.add_child(underglow)
 
-	# Warm headlight beam pool lighting up the wet road ahead!
+	# Headlight beam pool lighting up the wet road ahead
 	var road_beam: OmniLight3D = OmniLight3D.new()
 	road_beam.position = Vector3(0.0, 1.2, -5.6)
 	road_beam.light_color = Color(0.92, 0.96, 1.0)
-	road_beam.light_energy = 2.6
-	road_beam.omni_range = 13.0
+	road_beam.light_energy = 2.8
+	road_beam.omni_range = 14.0
 	road_beam.shadow_enabled = false
 	player_car.add_child(road_beam)
-
-	# Wheels
-	for wp in [Vector3(-0.97, 0.36, -1.25), Vector3(0.97, 0.36, -1.25), Vector3(-0.97, 0.36, 1.25), Vector3(0.97, 0.36, 1.25)]:
-		var w_pivot: Node3D = Node3D.new()
-		w_pivot.position = wp
-		var tire: MeshInstance3D = _add_cyl(w_pivot, 0.36, 0.28, Vector3.ZERO, mat_tire, 12)
-		tire.rotation.z = PI * 0.5
-		var rim: MeshInstance3D = _add_cyl(w_pivot, 0.20, 0.30, Vector3.ZERO, mat_rim, 8)
-		rim.rotation.z = PI * 0.5
-		player_car.add_child(w_pivot)
-		player_wheels.append(w_pivot)
 
 	add_child(player_car)
 
@@ -887,6 +905,12 @@ func _build_ui() -> void:
 	hint.add_theme_font_size_override("font_size", 20)
 	hint.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.85))
 	m_vbox.add_child(hint)
+	var credit: Label = Label.new()
+	credit.text = "Audi R8 3D model by IPfuentes (CC BY 4.0)"
+	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	credit.add_theme_font_size_override("font_size", 15)
+	credit.add_theme_color_override("font_color", Color(0.75, 0.80, 0.92, 0.65))
+	m_vbox.add_child(credit)
 
 	# --- HUD OVERLAY ---
 	ui_hud = Control.new()
